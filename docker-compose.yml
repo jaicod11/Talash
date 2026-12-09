@@ -1,0 +1,11 @@
+services:
+  talash:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"   # dashboard on http://localhost:8000 (local only)
+    env_file: .env
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+      - ./profile.md:/app/profile.md:ro
+      - ./data:/app/data          # SQLite database survives restarts
+    restart: unless-stopped

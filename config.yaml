@@ -1,0 +1,269 @@
+# ─────────────────────────────────────────────────────────────
+#  Talash — job search agent config
+#  Edit this file to change what the agent looks for.
+#  Secrets (API keys) go in .env, never here.
+# ─────────────────────────────────────────────────────────────
+
+candidate:
+  profile_file: profile.md          # free-text description the LLM scores against
+
+# Where results are stored, and how often the dashboard runs the agent by itself.
+storage:
+  db_path: data/talash.db
+schedule:
+  run_every_hours: 8                # 0 = only when you press "Run now" or run the CLI
+
+# Roles to look for. A job title must contain at least one of these
+# (case-insensitive, whole words) to pass the first filter. A space or hyphen in a
+# term also matches a hyphen or no gap: "front end" matches Front End, front-end, Frontend.
+# Internshala titles name the field, not the job ("Web Development", "Data Science"),
+# hence the noun forms.
+roles:
+  - software engineer
+  - software developer
+  - sde
+  - swe
+  - developer
+  - development
+  - web developer
+  - front end
+  - back end
+  - full stack
+  - ai engineer
+  - ml engineer
+  - machine learning
+  - ai/ml
+  - ai
+  - ml
+  - software
+  - programmer
+  - genai
+  - llm
+  - data analyst
+  - data analytics
+  - data scientist
+  - data science
+  - data engineer
+  - data engineering
+  - artificial intelligence
+  - computer vision
+  - product engineer
+  - python
+  - node
+  - react
+  - application engineer
+  - graduate engineer
+  - associate engineer
+  - member of technical staff   # a common new-grad title
+  - trainee
+
+# A title containing any of these is dropped (seniority you don't qualify for yet).
+# Internship titles naming a season that starts after internship.latest_start_date
+# ("Summer 2027 Intern") are dropped too; that rule follows the date, so it isn't listed here.
+exclude_title_keywords:
+  - senior
+  - sr.
+  - sr
+  - lead
+  - staff
+  - principal
+  - manager
+  - director
+  - architect
+  - head of
+  - vp
+  - sde ii
+  - sde-ii
+  - sde 2
+  - sde-2
+  - sde iii
+  - engineer ii
+  - engineer iii
+  - ii
+  - iii
+  - phd
+  - masters
+  - sales
+  - marketing
+  - business development
+  - bpo
+  - telecaller
+  - customer support
+  - technical support
+
+# Phrases removed from a title before the check above: entry-level titles that
+# happen to contain an excluded word.
+exclude_title_exceptions:
+  - member of technical staff     # standard new-grad title (Oracle, Adobe, Salesforce…)
+  - i/ii                          # "Software Engineer I/II" is open at level I
+
+internship:
+  enabled: true
+  latest_start_date: 2027-01-20     # must be able to start on/before this (or "immediately");
+                                    # also drops "Summer 2027"-style internships that start later
+  min_duration_months: 4
+  max_duration_months: 6
+
+full_time:
+  enabled: true
+  max_experience_years: 1           # fresher roles: 0–1 years
+
+locations:
+  country: India
+  # Jobs in any of these places pass. "remote" passes only if the LLM
+  # confirms it's open to candidates in India.
+  accept:
+    - india
+    - bengaluru
+    - bangalore
+    - hyderabad
+    - pune
+    - chennai
+    - mumbai
+    - gurugram
+    - gurgaon
+    - noida
+    - delhi
+    - new delhi
+    - ncr
+    - kolkata
+    - ahmedabad
+    - jaipur
+    - vijayawada
+    - visakhapatnam
+    - amaravati
+    - kochi
+    - coimbatore
+    - indore
+    - chandigarh
+    - remote
+    - work from home
+    - anywhere
+
+max_job_age_days: 14                # not applied to Greenhouse/Lever/Ashby: they only list open jobs
+
+scoring:
+  # "gemini" (default, needs GEMINI_API_KEY from https://aistudio.google.com/apikey)
+  # or "openai_compat" for anything with an OpenAI-style /chat/completions
+  # (OpenAI, Groq, OpenRouter, Ollama) — set base_url and LLM_API_KEY.
+  provider: gemini
+  model: gemini-3.8-flash
+  # Tried in order when the current model can't serve: overloaded (503 / high demand,
+  # after one retry ~15s later), not found (404), or its daily quota is used up. A run
+  # stays on the model it switched to; the next run starts from `model` again.
+  # Per-minute rate limits are retried on the same model. Leave this out to use `model` only.
+  fallback_models:
+    - gemini-3.5-flash
+    - gemini-3.5-flash-lite
+    - gemini-2.5-flash
+  base_url: null
+  min_score: 60                      # dashboard hides matches below this by default
+  jobs_per_request: 8                # several jobs per LLM call = far fewer requests
+  requests_per_minute: 8             # stay under the free-tier RPM limit
+  max_jobs_per_run: 80               # best keyword matches are scored first (= 10 requests)
+
+# ── Sources ──────────────────────────────────────────────────
+# Any source can be switched off with enabled: false. A failing source logs a
+# warning and the run carries on with the rest.
+sources:
+  jobspy:
+    # LinkedIn, Indeed, Naukri, Glassdoor (scraped by the JobSpy library).
+    enabled: true
+    sites: [linkedin, indeed, naukri, glassdoor]
+    locations: [India]
+    country_indeed: india
+    hours_old: 72                    # only listings from the last 3 days
+    results_per_query: 20            # per site, per query; LinkedIn throttles big pulls
+    fetch_description: true          # slower, but the LLM needs the description
+    queries:
+      - software engineer intern
+      - SDE intern
+      - backend developer intern
+      - AI ML intern
+      - software engineer fresher
+      - graduate engineer trainee software
+      - associate software engineer
+
+  greenhouse:
+    enabled: true
+    # Board tokens: the bit after job-boards.greenhouse.io/<token>
+    # Run `python -m talash check-boards` to check them all.
+    companies:
+      - hackerrank
+      - cloudsek
+      - enterpret
+      - stripe
+      - databricks
+      - mongodb
+      - rubrik
+      - gitlab
+
+  lever:
+    enabled: true
+    # The bit after jobs.lever.co/<company>
+    companies:
+      - cred
+      - 100ms
+      - netomi
+      - getzuma
+
+  ashby:
+    enabled: true
+    # The bit after jobs.ashbyhq.com/<org>
+    companies:
+      - sarvam
+
+  adzuna:
+    enabled: true                  # needs ADZUNA_APP_ID + ADZUNA_APP_KEY
+    country: in
+    queries:
+      - software engineer intern
+      - sde intern
+      - web developer intern
+      - machine learning intern
+      - data analyst intern
+      - software engineer fresher
+      - graduate software engineer
+      - associate software engineer
+    results_per_query: 50
+
+  jsearch:
+    enabled: true                  # optional extra; skipped unless RAPIDAPI_KEY is set (free tier ≈ 200 req/month)
+    country: in
+    date_posted: week              # all | today | 3days | week | month
+    queries:                       # 5 queries × 1 page × 30 days ≈ 150 req/month
+      - software engineer intern in India
+      - SDE internship India 6 months
+      - AI ML intern India
+      - fresher software developer India
+      - data analyst intern India
+    pages_per_query: 1
+
+  remotive:
+    enabled: true
+    categories:
+      - software-dev
+      - data
+      - ai-ml
+
+  remoteok:
+    enabled: true
+    tags:
+      - dev
+      - python
+      - javascript
+      - machine-learning
+      - junior
+
+  internshala:
+    enabled: true
+    # Listing pages scraped (first page of each). Edit or add more category URLs.
+    internship_urls:
+      - https://internshala.com/internships/computer-science-internship/
+      - https://internshala.com/internships/web-development-internship/
+      - https://internshala.com/internships/machine-learning-internship/
+      - https://internshala.com/internships/data-science-internship/
+      - https://internshala.com/internships/software-development-internship/
+    job_urls:
+      - https://internshala.com/fresher-jobs/computer-science-jobs/
+      - https://internshala.com/fresher-jobs/software-development-jobs/

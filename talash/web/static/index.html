@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Talash — job search agent</title>
+<style>
+  :root {
+    --bg: #f5f4ef; --panel: #ffffff; --ink: #1c1b19; --muted: #6d6a63; --faint: #a19d94;
+    --line: #e6e3da; --hover: #faf9f5; --accent: #1f5f5b; --accent-ink: #fff;
+    --good: #1d7a4a; --good-bg: #e3f2e8; --ok: #1f5f5b; --ok-bg: #e2efed;
+    --mid: #9a6510; --mid-bg: #fbf0da; --low: #7d7a73; --low-bg: #efede7;
+    --bad: #b23a2a; --bad-bg: #fbe6e2;
+    --radius: 10px; --shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 18px rgba(0,0,0,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151513; --panel: #1d1d1a; --ink: #ecebe6; --muted: #a29f97; --faint: #6f6c65;
+      --line: #2e2d29; --hover: #23231f; --accent: #5fb3a9; --accent-ink: #0f1a19;
+      --good: #6cc895; --good-bg: #1c2e23; --ok: #5fb3a9; --ok-bg: #1a2a28;
+      --mid: #e0ad5b; --mid-bg: #332a1a; --low: #a29f97; --low-bg: #2a2925;
+      --bad: #ef8a7a; --bad-bg: #3a221e; --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  a { color: var(--accent); }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+
+  header { display: flex; align-items: center; gap: 16px; padding: 18px 0 8px; }
+  .brand { display: flex; align-items: baseline; gap: 8px; }
+  .brand h1 { margin: 0; font-size: 22px; letter-spacing: -.02em; }
+  .brand span { color: var(--faint); font-size: 15px; }
+  .runinfo { margin-left: auto; color: var(--muted); font-size: 13px; text-align: right; }
+  .btn { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 7px 12px;
+         cursor: pointer; white-space: nowrap; }
+  .btn:hover { background: var(--hover); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn:disabled { opacity: .6; cursor: default; }
+  .spin { display: inline-block; width: 10px; height: 10px; border: 2px solid currentColor;
+          border-right-color: transparent; border-radius: 50%; animation: s .8s linear infinite; margin-right: 6px; }
+  @keyframes s { to { transform: rotate(360deg); } }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 14px 0 18px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px;
+          cursor: pointer; }
+  .stat:hover { border-color: var(--faint); }
+  .stat .n { font-size: 26px; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .stat .l { color: var(--muted); font-size: 12.5px; }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+  .search { flex: 1 1 240px; position: relative; }
+  .search input { width: 100%; padding: 8px 12px 8px 32px; border: 1px solid var(--line); border-radius: 8px;
+                  background: var(--panel); }
+  .search svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--faint); }
+  .seg { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 2px; }
+  .seg button { border: 0; background: transparent; padding: 5px 10px; border-radius: 6px; cursor: pointer; color: var(--muted); }
+  .seg button.on { background: var(--ink); color: var(--bg); }
+  select { padding: 7px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+
+  .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin-bottom: 4px; overflow-x: auto; }
+  .tabs button { border: 0; background: none; padding: 8px 12px; cursor: pointer; color: var(--muted);
+                 border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+  .tabs button.on { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+  .tabs .c { color: var(--faint); font-weight: 400; margin-left: 4px; font-variant-numeric: tabular-nums; }
+
+  .list { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden;
+          box-shadow: var(--shadow); }
+  .row { display: grid; grid-template-columns: 46px 1fr auto; gap: 14px; padding: 13px 16px; cursor: pointer;
+         border-bottom: 1px solid var(--line); align-items: start; }
+  .row:last-child { border-bottom: 0; }
+  .row:hover, .row.cur { background: var(--hover); }
+  .row.cur { box-shadow: inset 3px 0 0 var(--accent); }
+  .score { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; font-weight: 700;
+           font-variant-numeric: tabular-nums; font-size: 15px; }
+  .s-good { background: var(--good-bg); color: var(--good); }
+  .s-ok { background: var(--ok-bg); color: var(--ok); }
+  .s-mid { background: var(--mid-bg); color: var(--mid); }
+  .s-low { background: var(--low-bg); color: var(--low); }
+  .t { font-weight: 600; font-size: 15px; }
+  .sub { color: var(--muted); }
+  .sum { color: var(--muted); margin-top: 4px; font-size: 13.5px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .chip { font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--low-bg); color: var(--muted); }
+  .chip.intern { background: #e7e5f7; color: #4b3fa3; }
+  .chip.full { background: var(--ok-bg); color: var(--ok); }
+  .chip.flag { background: var(--bad-bg); color: var(--bad); }
+  .chip.match { background: var(--good-bg); color: var(--good); }
+  .chip.gap { background: var(--mid-bg); color: var(--mid); }
+  @media (prefers-color-scheme: dark) { .chip.intern { background: #26233d; color: #b3abf0; } }
+  .acts { display: flex; gap: 4px; opacity: .55; }
+  .row:hover .acts, .row.cur .acts { opacity: 1; }
+  .ic { border: 1px solid transparent; background: none; border-radius: 7px; width: 32px; height: 32px; cursor: pointer;
+        display: grid; place-items: center; color: var(--muted); text-decoration: none; }
+  .ic:hover { background: var(--panel); border-color: var(--line); color: var(--ink); }
+  .ic.on { color: var(--accent); }
+
+  .empty { padding: 48px 24px; text-align: center; color: var(--muted); }
+  .empty b { display: block; color: var(--ink); font-size: 16px; margin-bottom: 6px; }
+  .foot { color: var(--faint); font-size: 12.5px; margin: 12px 2px 40px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .foot a { color: var(--muted); }
+
+  /* drawer */
+  .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.18); opacity: 0; pointer-events: none; transition: .15s; }
+  .scrim.on { opacity: 1; pointer-events: auto; }
+  aside { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100vw); background: var(--panel);
+          border-left: 1px solid var(--line); transform: translateX(100%); transition: transform .18s ease;
+          overflow-y: auto; box-shadow: -8px 0 30px rgba(0,0,0,.08); }
+  aside.on { transform: none; }
+  .dh { position: sticky; top: 0; background: var(--panel); padding: 18px 22px 12px; border-bottom: 1px solid var(--line); z-index: 1; }
+  .dh .t { font-size: 18px; line-height: 1.3; padding-right: 30px; }
+  .x { position: absolute; right: 14px; top: 14px; }
+  .db { padding: 16px 22px 40px; }
+  .verdict { display: flex; gap: 12px; align-items: center; margin: 12px 0 4px; }
+  .verdict .score { width: 52px; height: 52px; font-size: 18px; }
+  .stbar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .stbar button { border: 1px solid var(--line); background: var(--panel); border-radius: 99px; padding: 4px 11px;
+                  cursor: pointer; font-size: 13px; }
+  .stbar button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); margin: 20px 0 8px; font-weight: 600; }
+  .why { font-size: 14.5px; }
+  .grid { display: grid; grid-template-columns: 110px 1fr; gap: 6px 12px; font-size: 13.5px; }
+  .grid div:nth-child(odd) { color: var(--muted); }
+  .desc { white-space: pre-wrap; font-size: 13.5px; color: var(--ink); max-height: 340px; overflow: hidden;
+          position: relative; border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .desc.open { max-height: none; }
+  .desc:not(.open)::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 60px;
+                            background: linear-gradient(transparent, var(--panel)); }
+  textarea { width: 100%; min-height: 80px; border: 1px solid var(--line); border-radius: 8px; padding: 10px;
+             background: var(--bg); resize: vertical; }
+  ul.flags { margin: 0; padding-left: 18px; color: var(--bad); }
+  .applyrow { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .applyrow a { text-decoration: none; }
+
+  .toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%) translateY(80px); background: var(--ink);
+           color: var(--bg); padding: 9px 14px; border-radius: 9px; display: flex; gap: 14px; align-items: center;
+           transition: transform .18s; font-size: 13.5px; }
+  .toast.on { transform: translateX(-50%); }
+  .toast button { background: none; border: 0; color: var(--bg); text-decoration: underline; cursor: pointer; padding: 0; }
+  kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px;
+        padding: 0 4px; color: var(--muted); }
+  .banner { background: var(--mid-bg); color: var(--mid); border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; font-size: 13.5px; }
+  .banner.err { background: var(--bad-bg); color: var(--bad); }
+  details.banner summary { cursor: pointer; }
+  .banner ul.probs { margin: 6px 0 0; padding-left: 18px; }
+  @media (max-width: 760px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .row { grid-template-columns: 42px 1fr; }
+    .acts { grid-column: 2; opacity: 1; }
+    .runinfo { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand"><h1>Talash</h1><span>तलाश</span></div>
+    <div class="runinfo" id="runinfo">&nbsp;</div>
+    <button class="btn primary" id="runbtn">Run now</button>
+  </header>
+
+  <section class="stats" id="stats"></section>
+  <div id="banner"></div>
+
+  <div class="toolbar">
+    <label class="search">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="q" placeholder="Search title, company, location…  ( / )" autocomplete="off">
+    </label>
+    <div class="seg" id="kind">
+      <button data-v="" class="on">All</button><button data-v="internship">Internships</button><button data-v="full_time">Full-time</button>
+    </div>
+    <select id="minscore" title="Minimum fit score"></select>
+    <select id="source" title="Source"><option value="">All sources</option></select>
+    <select id="sort" title="Sort">
+      <option value="score">Best fit</option><option value="recent">Newest</option><option value="updated">Recently updated</option>
+    </select>
+  </div>
+
+  <nav class="tabs" id="tabs"></nav>
+  <div class="list" id="list"></div>
+  <div class="foot">
+    <span id="count"></span>
+    <span><kbd>j</kbd>/<kbd>k</kbd> move · <kbd>enter</kbd> open · <kbd>s</kbd> save · <kbd>a</kbd> applied · <kbd>x</kbd> skip · <kbd>o</kbd> open link</span>
+  </div>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<aside id="drawer" aria-label="Job details"></aside>
+<div class="toast" id="toast"></div>
+
+<script>
+const TABS = [
+  ["new", "To review"], ["saved", "Saved"], ["applied", "Applied"], ["interview", "Interview"],
+  ["offer", "Offer"], ["rejected", "Rejected"], ["skipped", "Skipped"], ["all", "All"], ["filtered", "Filtered out"],
+];
+const STATUS_LABEL = { new: "To review", saved: "Saved", applied: "Applied", interview: "Interview",
+                       offer: "Offer", rejected: "Rejected", skipped: "Skipped" };
+const KEY_STATUS = { s: "saved", a: "applied", x: "skipped" };
+const S = { status: "new", kind: "", minScore: 60, source: "", sort: "score", q: "", jobs: [], total: 0, cur: -1,
+            curUid: null, open: null, openReq: null, cfg: {}, stats: {} };
+
+// ── pure helpers: no DOM, unit-tested with node from tests/test_regressions.py ──
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const txt = (v) => (v == null ? "" : String(v));             // LLM fields aren't always strings
+// Job links come from third-party sites: only http(s) may become a link ("javascript:" would run here).
+const safeUrl = (u) => { const s = txt(u).trim(); return /^https?:\/\//i.test(s) ? s : ""; };
+const srcName = (s) => { s = txt(s); return s.startsWith("jobspy:") ? s.slice(7) : s.split(":")[0]; };
+const isPlainKey = (e) => !(e.metaKey || e.ctrlKey || e.altKey);  // Cmd+A must not mark a job applied
+function jobsQuery(S) {
+  const filtered = S.status === "filtered";
+  return {
+    status: filtered ? "all" : S.status, kind: S.kind, sort: S.sort, q: S.q, source: S.source, limit: 300,
+    min_score: filtered || !["new", "all"].includes(S.status) ? 0 : S.minScore,
+    only_filtered: filtered,                  // filtered on the server, so the count and list are complete
+    include_unscored: S.status !== "new",     // a job you saved from "Filtered out" has no score
+  };
+}
+// The job an action applies to: the one in the drawer if it's open, else the highlighted row.
+function actionUid(S) { return S.open ? S.open.uid : (S.jobs[S.cur] || {}).uid; }
+// After the list reloads, keep the cursor on the same job; if it left the list, stay at the same position.
+function reselect(S) {
+  const k = S.curUid ? S.jobs.findIndex((j) => j.uid === S.curUid) : -1;
+  S.cur = k >= 0 ? k : Math.min(S.cur, S.jobs.length - 1);
+  S.curUid = S.cur >= 0 ? S.jobs[S.cur].uid : null;
+}
+// One button per board the job was seen on, each with that board's own link.
+function jobLinks(j) {
+  const raw = j.links && j.links.length ? j.links : [{ source: j.source, url: j.url }];
+  return raw.map((l) => ({ source: l.source, href: safeUrl(l.url) })).filter((l) => l.href)
+    .map((l, n) => ({ href: l.href, label: n === 0 ? "Open listing ↗" : `Also on ${srcName(l.source)} ↗` }));
+}
+function runErrors(last) {
+  try { return JSON.parse((last && last.errors) || "{}") || {}; } catch (_) { return {}; }
+}
+const sourceProblems = (last) => Object.entries(runErrors(last)).filter(([k]) => k !== "run").map(([k, v]) => `${k}: ${txt(v)}`);
+// ── end pure helpers ──
+
+const $ = (s) => document.querySelector(s);
+const api = async (path, opts = {}) => {
+  const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  if (!r.ok) throw new Error((await r.text()) || r.statusText);
+  return r.json();
+};
+const band = (n) => n == null ? "s-low" : n >= 85 ? "s-good" : n >= 70 ? "s-ok" : n >= 50 ? "s-mid" : "s-low";
+function ago(iso) {
+  if (!iso) return "";
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (isNaN(s)) return "";
+  if (s < 90) return "just now";
+  if (s < 3600) return Math.round(s / 60) + "m ago";
+  if (s < 86400) return Math.round(s / 3600) + "h ago";
+  const d = Math.round(s / 86400);
+  return d === 1 ? "yesterday" : d + "d ago";
+}
+const icons = {
+  save: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12v18l-6-4-6 4z"/></svg>',
+  saved: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2"><path d="M6 3h12v18l-6-4-6 4z"/></svg>',
+  check: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m5 12 5 5 9-11"/></svg>',
+  x: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  out: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
+};
+
+// ── data ──────────────────────────────────────────────
+async function loadStats() {
+  S.stats = await api(`/api/stats?min_score=${S.minScore}`);
+  const b = S.stats.by_status || {};
+  const k = S.stats.by_kind || {};
+  $("#stats").innerHTML = [
+    ["new", S.stats.matches, `Matches to review <span style="color:var(--faint)">· ${k.internship || 0} intern · ${k.full_time || 0} full-time</span>`],
+    ["saved", b.saved || 0, "Saved"],
+    ["applied", b.applied || 0, "Applied"],
+    ["interview", (b.interview || 0) + (b.offer || 0), "Interviews & offers"],
+  ].map(([st, n, l]) => `<div class="stat" data-st="${st}"><div class="n">${n}</div><div class="l">${l}</div></div>`).join("");
+  document.querySelectorAll(".stat").forEach((el) => el.onclick = () => setTab(el.dataset.st));
+
+  const src = $("#source"), cur = src.value;
+  src.innerHTML = '<option value="">All sources</option>' + Object.entries(S.stats.sources || {})
+    .map(([s, n]) => `<option value="${esc(s)}">${esc(srcName(s))} (${n})</option>`).join("");
+  src.value = cur;
+  renderTabs();
+  renderRunInfo();
+}
+
+async function loadJobs() {
+  const res = await api("/api/jobs?" + new URLSearchParams(jobsQuery(S)));
+  S.jobs = res.jobs;
+  S.total = res.total;
+  reselect(S);
+  renderList();
+}
+const refresh = () => Promise.all([loadStats(), loadJobs()]);
+
+// ── render ────────────────────────────────────────────
+function renderTabs() {
+  const b = S.stats.by_status || {};
+  $("#tabs").innerHTML = TABS.map(([v, l]) => {
+    const c = v === "new" ? S.stats.matches : v === "filtered" ? S.stats.filtered : v === "all" ? "" : b[v];
+    return `<button data-v="${v}" class="${S.status === v ? "on" : ""}">${l}${c ? `<span class="c">${c}</span>` : ""}</button>`;
+  }).join("");
+  $("#tabs").querySelectorAll("button").forEach((el) => el.onclick = () => setTab(el.dataset.v));
+}
+
+function rowHTML(j, i) {
+  const L = j.llm || {};
+  const flags = (L.red_flags || []).map(txt);
+  const kindChip = j.kind === "internship" ? '<span class="chip intern">Internship</span>' : '<span class="chip full">Full-time</span>';
+  const pay = txt(L.pay) || txt(j.stipend_or_salary);
+  const href = safeUrl(j.url);
+  const chips = [kindChip,
+    pay ? `<span class="chip">${esc(pay.slice(0, 40))}</span>` : "",
+    j.duration_hint ? `<span class="chip">${esc(j.duration_hint)}</span>` : "",
+    flags.length ? `<span class="chip flag" title="${esc(flags.join(" · "))}">⚑ ${esc(flags[0].slice(0, 46))}</span>` : "",
+    j.filtered_reason ? `<span class="chip flag">filtered: ${esc(j.filtered_reason)}</span>` : "",
+    `<span class="chip">${esc([...new Set((j.sources || []).map(srcName))].join(" · "))}</span>`,
+    `<span class="chip">${esc(ago(j.posted_at || j.first_seen))}</span>`,
+  ].join("");
+  const st = j.status;
+  return `<div class="row ${i === S.cur ? "cur" : ""}" data-i="${i}">
+    <div class="score ${band(j.score)}" title="${esc(L.verdict || "not scored")}">${j.score ?? "–"}</div>
+    <div>
+      <div class="t">${esc(j.title)}</div>
+      <div class="sub">${esc(j.company)}${j.location ? " · " + esc(j.location) : ""}</div>
+      ${L.role_summary ? `<div class="sum">${esc(L.role_summary)}</div>` : ""}
+      <div class="chips">${chips}</div>
+    </div>
+    <div class="acts">
+      <button class="ic ${st === "saved" ? "on" : ""}" data-a="saved" title="Save (s)">${st === "saved" ? icons.saved : icons.save}</button>
+      <button class="ic ${st === "applied" ? "on" : ""}" data-a="applied" title="Mark applied (a)">${icons.check}</button>
+      <button class="ic" data-a="skipped" title="Skip (x)">${icons.x}</button>
+      ${href ? `<a class="ic" href="${esc(href)}" target="_blank" rel="noopener" title="Open listing (o)">${icons.out}</a>` : ""}
+    </div>
+  </div>`;
+}
+
+function renderList() {
+  const el = $("#list");
+  if (!S.jobs.length) {
+    const none = !S.stats.total;
+    el.innerHTML = `<div class="empty">${none
+      ? "<b>No jobs yet</b>Press <i>Run now</i> to search every source. The first run takes a few minutes."
+      : S.status === "new" ? `<b>All caught up</b>Nothing new scores ${S.minScore}+ with these filters. Lower the minimum score or check back after the next run.`
+      : "<b>Nothing here</b>No jobs match these filters."}</div>`;
+  } else {
+    el.innerHTML = S.jobs.map(rowHTML).join("");
+    el.querySelectorAll(".row").forEach((row) => {
+      row.onclick = (e) => {
+        const j = S.jobs[+row.dataset.i];
+        if (!j) return;
+        const a = e.target.closest("[data-a]");
+        if (a) { e.stopPropagation(); return setStatus(j.uid, a.dataset.a); }
+        if (e.target.closest("a")) return;
+        openDrawer(j.uid);
+      };
+    });
+  }
+  $("#count").textContent = S.jobs.length ? `${S.jobs.length}${S.total > S.jobs.length ? " of " + S.total : ""} job${S.total === 1 ? "" : "s"}` : "";
+}
+
+function renderRunInfo(run) {
+  run = run || S.run || {};
+  const last = S.stats.last_run;
+  const btn = $("#runbtn");
+  if (run.running) {
+    btn.disabled = true;
+    btn.innerHTML = `<span class="spin"></span>${esc(run.stage)}…`;
+    $("#runinfo").textContent = run.detail || "";
+  } else {
+    btn.disabled = false;
+    btn.textContent = "Run now";
+    const every = S.cfg.run_every_hours ? ` · auto every ${S.cfg.run_every_hours}h` : "";
+    $("#runinfo").innerHTML = last
+      ? `Last run ${esc(ago(last.finished_at || last.started_at))} · ${last.new_jobs ?? 0} new, ${last.scored ?? 0} scored${every}`
+      : `Never run${every}`;
+  }
+  const parts = [];
+  if (!run.running) {
+    const errs = runErrors(last);
+    const probs = sourceProblems(last);
+    if (errs.run) parts.push(`<div class="banner err">Last run failed: ${esc(errs.run)}</div>`);
+    if (probs.length) parts.push(`<details class="banner"><summary>${probs.length} source${probs.length === 1 ? "" : "s"} had problems in the last run</summary>
+      <ul class="probs">${probs.map((p) => `<li>${esc(p)}</li>`).join("")}</ul></details>`);
+    if (!errs.run && S.stats.awaiting_score > 0) parts.push(`<div class="banner">${S.stats.awaiting_score} jobs passed the filters but aren't scored yet (per-run cap or LLM quota). They'll be scored on the next run.</div>`);
+  }
+  $("#banner").innerHTML = parts.join("");
+}
+
+const highlightCur = () => document.querySelectorAll(".row").forEach((r) => r.classList.toggle("cur", +r.dataset.i === S.cur));
+
+function openDrawer(uid) {
+  if (!uid) return;
+  S.openReq = uid;
+  const i = S.jobs.findIndex((x) => x.uid === uid);
+  if (i >= 0) { S.cur = i; S.curUid = uid; }
+  highlightCur();
+  api("/api/jobs/" + encodeURIComponent(uid)).then((j) => {
+    if (S.openReq !== uid) return;   // a newer j/k press already asked for another job
+    S.open = j;
+    const L = j.llm || {};
+    const field = (k, v) => v ? `<div>${k}</div><div>${esc(v)}</div>` : "";
+    const list = (xs) => (xs || []).map(txt);
+    $("#drawer").innerHTML = `
+      <div class="dh">
+        <button class="ic x" id="dclose" title="Close (esc)">${icons.x}</button>
+        <div class="t">${esc(j.title)}</div>
+        <div class="sub">${esc(j.company)}${j.location ? " · " + esc(j.location) : ""}</div>
+        <div class="stbar">${Object.entries(STATUS_LABEL).map(([v, l]) =>
+          `<button data-s="${v}" class="${j.status === v ? "on" : ""}">${l}</button>`).join("")}</div>
+      </div>
+      <div class="db">
+        <div class="verdict">
+          <div class="score ${band(j.score)}">${j.score ?? "–"}</div>
+          <div><b>${L.verdict ? { apply: "Worth applying", maybe: "Maybe", skip: "Probably skip" }[L.verdict] : "Not scored yet"}</b>
+            <div class="sub">${esc(L.role_summary || "")}</div></div>
+        </div>
+        <div class="applyrow">${jobLinks(j).map((l, n) =>
+          `<a class="btn ${n === 0 ? "primary" : ""}" href="${esc(l.href)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join("")}</div>
+        ${L.why ? `<h3>Why this score</h3><div class="why">${esc(L.why)}</div>` : ""}
+        ${list(L.red_flags).length ? `<h3>Red flags</h3><ul class="flags">${list(L.red_flags).map((f) => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}
+        ${list(L.matched_skills).length ? `<h3>You have</h3><div class="chips">${list(L.matched_skills).map((s) => `<span class="chip match">${esc(s)}</span>`).join("")}</div>` : ""}
+        ${list(L.missing_skills).length ? `<h3>Gaps</h3><div class="chips">${list(L.missing_skills).map((s) => `<span class="chip gap">${esc(s)}</span>`).join("")}</div>` : ""}
+        <h3>Details</h3>
+        <div class="grid">
+          ${field("Type", j.kind === "internship" ? "Internship" : "Full-time")}
+          ${field("Pay", txt(L.pay) || j.stipend_or_salary)}
+          ${field("Experience", txt(L.experience_required))}
+          ${field("Duration", j.duration_hint)}
+          ${field("Start", j.start_hint)}
+          ${field("Location OK", L.location_ok === undefined ? "" : L.location_ok ? "Yes" : "No")}
+          ${field("Scored by", txt(L.model))}
+          ${field("Posted", j.posted_at ? new Date(j.posted_at).toLocaleDateString() + " (" + ago(j.posted_at) + ")" : "")}
+          ${field("First seen", ago(j.first_seen))}
+          ${field("Seen on", [...new Set((j.sources || []).map(srcName))].join(", "))}
+          ${field("Filtered", j.filtered_reason)}
+        </div>
+        <h3>Your notes</h3>
+        <textarea id="notes" placeholder="Referral contact, deadline, what you sent…">${esc(j.notes || "")}</textarea>
+        ${j.description ? `<h3>Description</h3><div class="desc" id="desc">${esc(j.description)}</div>
+          <button class="btn" style="margin-top:8px" id="more">Show full description</button>` : ""}
+      </div>`;
+    $("#dclose").onclick = closeDrawer;
+    $("#drawer").querySelectorAll("[data-s]").forEach((b) => b.onclick = () => setStatus(j.uid, b.dataset.s));
+    const more = $("#more");
+    if (more) more.onclick = () => { $("#desc").classList.add("open"); more.remove(); };
+    $("#notes").onblur = (e) => {
+      if (e.target.value === (j.notes || "")) return;
+      api("/api/jobs/" + encodeURIComponent(j.uid), { method: "PATCH", body: JSON.stringify({ notes: e.target.value }) })
+        .then(() => { j.notes = e.target.value; toast("Notes saved"); })
+        .catch((err) => toast("Couldn't save notes: " + err.message));
+    };
+    $("#drawer").classList.add("on"); $("#scrim").classList.add("on");
+    $("#drawer").scrollTop = 0;
+  }).catch((err) => toast("Couldn't load the job: " + err.message));
+}
+function closeDrawer() {
+  $("#drawer").classList.remove("on"); $("#scrim").classList.remove("on");
+  S.open = null; S.openReq = null;
+}
+
+let undoFn = null, toastT = null;
+function toast(msg, undo) {
+  undoFn = undo || null;
+  $("#toast").innerHTML = esc(msg) + (undo ? ' <button id="undo">Undo</button>' : "");
+  if (undo) $("#undo").onclick = () => { undo(); $("#toast").classList.remove("on"); };
+  $("#toast").classList.add("on");
+  clearTimeout(toastT); toastT = setTimeout(() => $("#toast").classList.remove("on"), 4000);
+}
+
+// Changes the status of one job, identified by uid (never by list position, which shifts on refresh).
+async function setStatus(uid, status) {
+  const j = S.open && S.open.uid === uid ? S.open : S.jobs.find((x) => x.uid === uid);
+  if (!j) return;
+  const prev = j.status;
+  if (prev === status && status === "saved") status = "new";   // toggling the bookmark
+  const patch = (st) => api("/api/jobs/" + encodeURIComponent(uid), { method: "PATCH", body: JSON.stringify({ status: st }) });
+  try { await patch(status); } catch (err) { return toast("Couldn't update: " + err.message); }
+  const reopen = () => { if (S.open && S.open.uid === uid) openDrawer(uid); };
+  toast(`${STATUS_LABEL[status]}: ${txt(j.title).slice(0, 50)}`, async () => { await patch(prev); await refresh(); reopen(); });
+  await refresh();
+  reopen();
+}
+
+function setTab(v) { S.status = v; S.cur = -1; S.curUid = null; closeDrawer(); refresh(); }
+
+// ── run control ───────────────────────────────────────
+let pollT = null;
+async function pollRun() {
+  const run = await api("/api/run");
+  const was = S.run && S.run.running;
+  S.run = run;
+  renderRunInfo(run);
+  if (run.running) { clearTimeout(pollT); pollT = setTimeout(pollRun, 1500); if (run.stage === "scoring") loadJobs(); }
+  else if (was) { refresh(); const s = run.last_summary || {};
+    toast(s.ok ? `Run finished: ${s.new_jobs} new, ${s.scored} scored` : `Run failed: ${s.error || "see logs"}`); }
+}
+$("#runbtn").onclick = async () => {
+  try { await api("/api/run", { method: "POST", body: "{}" }); } catch (err) { return toast("Couldn't start a run: " + err.message); }
+  pollRun();
+};
+
+// ── controls & keys ───────────────────────────────────
+$("#kind").querySelectorAll("button").forEach((b) => b.onclick = () => {
+  $("#kind").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+  S.kind = b.dataset.v; loadJobs();
+});
+let qT;
+$("#q").oninput = (e) => { clearTimeout(qT); qT = setTimeout(() => { S.q = e.target.value; loadJobs(); }, 200); };
+$("#minscore").onchange = (e) => { S.minScore = +e.target.value; refresh(); };
+$("#source").onchange = (e) => { S.source = e.target.value; loadJobs(); };
+$("#sort").onchange = (e) => { S.sort = e.target.value; loadJobs(); };
+$("#scrim").onclick = closeDrawer;
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("input, textarea, select")) { if (e.key === "Escape") e.target.blur(); return; }
+  if (!isPlainKey(e)) return;   // leave Cmd/Ctrl/Alt shortcuts (select all, cut, save…) to the browser
+  const move = (d) => {
+    if (!S.jobs.length) return;
+    S.cur = Math.max(0, Math.min(S.jobs.length - 1, S.cur + d));
+    S.curUid = S.jobs[S.cur].uid;
+    highlightCur();
+    const r = document.querySelector(`.row[data-i="${S.cur}"]`); r && r.scrollIntoView({ block: "nearest" });
+    if (S.open) openDrawer(S.curUid);
+  };
+  const k = e.key;
+  if (k === "j" || k === "ArrowDown") { e.preventDefault(); move(1); }
+  else if (k === "k" || k === "ArrowUp") { e.preventDefault(); move(-1); }
+  else if (k === "Enter" && S.cur >= 0 && !e.target.closest("button, a")) openDrawer(S.jobs[S.cur].uid);
+  else if (k === "Escape") closeDrawer();
+  else if (k === "/") { e.preventDefault(); $("#q").focus(); }
+  else if (Object.hasOwn(KEY_STATUS, k)) { const uid = actionUid(S); if (uid) setStatus(uid, KEY_STATUS[k]); }
+  else if (k === "o") {
+    const link = jobLinks(S.open || S.jobs[S.cur] || {})[0];
+    if (link) window.open(link.href, "_blank", "noopener");
+  }
+});
+
+(async function init() {
+  S.cfg = await api("/api/config");
+  S.minScore = S.cfg.min_score;
+  $("#minscore").innerHTML = [0, 40, 50, 60, 70, 80, 90].map((n) =>
+    `<option value="${n}" ${n === S.minScore ? "selected" : ""}>${n ? "Score " + n + "+" : "Any score"}</option>`).join("");
+  await refresh();
+  pollRun();
+  setInterval(() => { if (!S.run || !S.run.running) loadStats(); }, 60000);
+})();
+</script>
+</body>
+</html>
